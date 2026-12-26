@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ------------------------------------------------------------------
+    // IMPORTANT: Do NOT deploy these rules until you:
+    //   1. Download a full JSON backup from VRM Web App -> Backup & Restore.
+    //   2. Enable Firebase Authentication (Email/Password) in Firebase Console.
+    //   3. Migrate login in auth.js to use firebase.auth().
+    //
+    // Once Firebase Auth is active, these rules lock down your database so
+    // only authenticated users can read/write, and only admins can delete.
+    // ------------------------------------------------------------------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Never allow client-side deletion of safety archive
+    match /deletedRecords/{docId} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if false;
+    }
+
+    // Core vehicle & rental records
+    match /{collection}/{docId} {
+      allow read, create, update: if isSignedIn()
+        && collection in ['rentIncome', 'expenses', 'monthlyKm', 'serviceTracker', 'renewals', 'vehicleInfo', 'settings'];
+      allow delete: if isAdmin()
+        && collection in ['rentIncome', 'expenses', 'monthlyKm', 'serviceTracker', 'renewals', 'vehicleInfo', 'settings'];
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}
